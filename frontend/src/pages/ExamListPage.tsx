@@ -42,7 +42,7 @@ export function ExamListPage() {
     setStartingId(examId);
     try {
       const session = await startSession(examId);
-      navigate(`/sessions/${session.id}`);
+      navigate(`/exam/${session.id}sessions`);
     } catch (err) {
       // ASSUMED: starting an already-submitted exam returns an error with a readable message
       setStartError(
