@@ -104,11 +104,13 @@ export function ResultPage() {
             {result.passed ? 'Passed' : 'Failed'}
           </span>
         </p>
-        {result.status === 'submitted_late' && (
+        {result.status === 'ABANDONED' && (
           <p className="muted">Submitted after the time limit.</p>
         )}
-        {result.status === 'expired' && (
-          <p className="muted">Time ran out before this exam was submitted.</p>
+        {result.status === 'EXPIRED' && (
+          <p className="muted">
+            This exam was closed because the time limit ran out.
+          </p>
         )}
       </div>
 

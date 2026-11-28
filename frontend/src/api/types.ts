@@ -1,9 +1,8 @@
 export type SessionStatus =
-  | 'in_progress'
-  | 'submitted'
-  | 'submitted_late'
-  | 'expired';
-
+  | 'IN_PROGRESS'
+  | 'SUBMITTED'
+  | 'EXPIRED'
+  | 'ABANDONED';
 // A question as the student sees it. No correct answer here, on purpose.
 export interface SessionQuestion {
   id: string;
