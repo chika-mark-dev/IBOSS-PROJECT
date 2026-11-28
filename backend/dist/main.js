@@ -17,7 +17,7 @@ async function bootstrap() {
     app.enableVersioning({
         type: common_2.VersioningType.URI,
     });
-    await app.listen(config.get('PORT') ?? 3000);
+    await app.listen(config.get('PORT') ?? 3000, '0.0.0.0');
 }
 bootstrap();
 //# sourceMappingURL=main.js.map

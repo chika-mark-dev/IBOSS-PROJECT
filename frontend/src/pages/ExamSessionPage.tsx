@@ -34,7 +34,7 @@ export function ExamSessionPage() {
       try {
         const data = await getSession(id as string);
         if (cancelled) return;
-        if (data.status !== 'in_progress') {
+        if (data.status !== 'IN_PROGRESS') {
           // ASSUMED: GET /sessions/:id/result works for submitted, submitted_late and expired
           navigate(`/sessions/${id}/result`, { replace: true });
           return;
@@ -76,7 +76,7 @@ export function ExamSessionPage() {
   async function handleClosed(sessionId: string) {
     try {
       const fresh = await getSession(sessionId);
-      if (fresh.status !== 'in_progress') {
+      if (fresh.status !== 'IN_PROGRESS') {
         navigate(`/sessions/${sessionId}/result`, { replace: true });
         return;
       }
