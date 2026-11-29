@@ -29,6 +29,9 @@ let SessionsController = class SessionsController {
     start(examId, userId) {
         return this.sessionsService.start(userId, examId);
     }
+    listMine(current) {
+        return this.sessionsService.listForUser(current.id);
+    }
     getOne(sessionId, userId) {
         return this.sessionsService.getForUser(sessionId, userId);
     }
@@ -51,6 +54,13 @@ __decorate([
     __metadata("design:paramtypes", [String, String]),
     __metadata("design:returntype", void 0)
 ], SessionsController.prototype, "start", null);
+__decorate([
+    (0, common_1.Get)('sessions'),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", void 0)
+], SessionsController.prototype, "listMine", null);
 __decorate([
     (0, common_1.Get)('sessions/:id'),
     __param(0, (0, common_1.Param)('id', common_1.ParseUUIDPipe)),

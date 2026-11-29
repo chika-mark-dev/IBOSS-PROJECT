@@ -82,6 +82,15 @@ let SessionsService = class SessionsService {
             throw error;
         }
     }
+    async listForUser(userId) {
+        const rows = await this.sessions.find({ where: { userId } });
+        const sessions = await Promise.all(rows.map((r) => this.closeIfOverdue(r)));
+        return sessions.map((s) => ({
+            sessionId: s.id,
+            examId: s.examId,
+            status: s.status,
+        }));
+    }
     async getForUser(sessionId, userId) {
         return this.toResponse(await this.findOwned(sessionId, userId));
     }
