@@ -413,7 +413,17 @@ ul.plain {
   font-size: 0.78rem;
   font-weight: 600;
 }
+.chip.done {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+  color: var(--success);
+}
 
+.chip.warn {
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+  color: var(--warning);
+}
 .exam-card button {
   width: 100%;
   margin-top: auto;
