@@ -21,9 +21,7 @@ export function ExamSessionPage() {
   const [loading, setLoading] = useState(true);
   const [confirming, setConfirming] = useState(false);
   const [pendingSaves, setPendingSaves] = useState(0);
-  // questionId -> number of the latest click for that question
   const latestClick = useRef<Record<string, number>>({});
-  // blocks a second submit starting while one is already running
   const submittingRef = useRef(false);
 
   useEffect(() => {
@@ -35,7 +33,6 @@ export function ExamSessionPage() {
         const data = await getSession(id as string);
         if (cancelled) return;
         if (data.status !== 'IN_PROGRESS') {
-          // ASSUMED: GET /sessions/:id/result works for submitted, submitted_late and expired
           navigate(`/sessions/${id}/result`, { replace: true });
           return;
         }
@@ -61,7 +58,6 @@ export function ExamSessionPage() {
     };
   }, [id, navigate]);
 
-  // Set (or remove, when value is undefined) one answer in local state
   function setAnswer(questionId: string, value: number | undefined) {
     setSession((prev) => {
       if (!prev) return prev;
@@ -72,7 +68,6 @@ export function ExamSessionPage() {
     });
   }
 
-  // The server said the session is closed (409). Ask the server what state it is in.
   async function handleClosed(sessionId: string) {
     try {
       const fresh = await getSession(sessionId);
@@ -95,7 +90,7 @@ export function ExamSessionPage() {
     latestClick.current[questionId] = clickNumber;
 
     setSaveError('');
-    setAnswer(questionId, index); // show it immediately
+    setAnswer(questionId, index);
     setPendingSaves((n) => n + 1);
 
     try {
