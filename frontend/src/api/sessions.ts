@@ -1,5 +1,6 @@
 import { request } from './client';
-import type { SaveAnswerResponse, Session, Result } from './types';
+
+import type { MySession, Result, SaveAnswerResponse, Session } from './types';
 
 // Start a session, or resume the student's existing one for this exam
 export function startSession(id: string): Promise<Session> {
@@ -29,4 +30,9 @@ export function submitSession(id: string): Promise<Result> {
 // Result of a closed session. Returns 409 if the session is not submitted yet.
 export function getResult(id: string): Promise<Result> {
   return request<Result>('GET', `/sessions/${id}/result`);
+}
+
+// The student's own sessions, one per exam they have started
+export function listMySessions(): Promise<MySession[]> {
+  return request<MySession[]>('GET', '/sessions');
 }

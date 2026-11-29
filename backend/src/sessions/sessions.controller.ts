@@ -31,6 +31,10 @@ export class SessionsController {
   ) {
     return this.sessionsService.start(userId, examId);
   }
+  @Get('sessions')
+  listMine(@CurrentUser() current: { userId: string }) {
+    return this.sessionsService.listForUser(current.userId);
+  }
 
   @Get('sessions/:id')
   getOne(

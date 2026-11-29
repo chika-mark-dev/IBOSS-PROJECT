@@ -87,6 +87,16 @@ export class SessionsService {
     }
   }
 
+  async listForUser(userId: string) {
+    const rows = await this.sessions.find({ where: { userId } });
+    const sessions = await Promise.all(rows.map((r) => this.closeIfOverdue(r)));
+    return sessions.map((s) => ({
+      sessionId: s.id,
+      examId: s.examId,
+      status: s.status,
+    }));
+  }
+
   async getForUser(
     sessionId: string,
     userId: string,

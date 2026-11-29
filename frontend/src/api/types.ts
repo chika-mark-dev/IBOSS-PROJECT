@@ -106,3 +106,10 @@ export interface QuestionInput {
 
 // Body of PATCH /exams/:id. ASSUMED: partial update
 export type UpdateExamInput = Partial<CreateExamInput>;
+
+// One of the logged-in student's own sessions (GET /sessions)
+export interface MySession {
+  sessionId: string;
+  examId: string;
+  status: SessionStatus;
+}
