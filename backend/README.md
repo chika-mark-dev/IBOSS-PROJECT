@@ -1,260 +1,322 @@
-# IBOSS CBT: Computer-Based Test Platform
+# IBOSS CBT: Backend
 
-A web app where an admin creates timed multiple-choice exams and students take them. The server owns the clock, the grading and the answer key. The browser only displays.
+The API for the IBOSS computer-based test platform. It owns the clock, the grading and the answer key. The browser only displays.
 
-- **Backend:** NestJS + TypeScript, PostgreSQL (Neon), TypeORM
-- **Frontend:** React + Vite + TypeScript
-- **Repo layout:** `backend/` and `frontend/`, each with its own README. This file is the overview and the quick start.
+See the [root README](../README.md) for the whole system and the [frontend README](../frontend/README.md) for the client.
 
-**[VERIFY]** or **[TODO]**
+**API (deployed):** https://iboss-project-1.onrender.com
 
----
+> The service runs on a free Render plan and sleeps when idle. The first request after a pause can take up to a minute.
 
-## 1. What it does
-
-**Admin**
-
-- Creates an exam (title, duration, pass mark) and adds, edits and deletes questions while it is a draft.
-- Releases the exam to students. Drafts are never visible to students.
-- Sees every student's result for an exam.
-
-**Student**
-
-- Sees released exams and starts one.
-- Gets the questions in a personal shuffled order, with a countdown that comes from the server.
-- Saves answers as they go, and can change them until time is up.
-- Refreshing the page or losing the connection loses nothing: the session, the saved answers and the remaining time are restored from the server.
-- Is auto-submitted at 00:00, or submits manually.
-- Sees a result: score, percentage, pass or fail, and a per-question breakdown.
+Markers used while drafting: **[VERIFY]** means check against the code, **[TODO]** means not done yet. Remove all of them before submitting.
 
 ---
 
-## 2. How the required behaviours are met
+## 1. Stack
 
-| Requirement                                 | How it is done                                                                                                                                                                                                                                                                  |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Correct answers never reach the student     | Students only ever receive `StudentQuestionDto` (`id`, `text`, `options`), built field by field with no object spread. The stored `correctIndex` never appears in a student response.                                                                                           |
-| Server-side timer                           | Every time check reads the server clock through one service (`CommonService.now()`). `expires_at` is set once at session start and never changes. The browser countdown is display only and re-syncs from `serverTime` and `remainingSeconds` on load and on every answer save. |
-| Survives refresh and connection loss        | The session, its question order and every saved answer live in PostgreSQL. `GET /sessions/:id` rebuilds the full screen state. Starting again returns the existing session with the original `expires_at`.                                                                      |
-| Auto-submit at 00:00                        | The browser submits when the countdown reaches zero. The server then decides on time or late (see below). Sessions never submitted are closed as `expired` the next time anyone reads them.                                                                                     |
-| Question navigator (answered vs unanswered) | `answers` in the session response maps each answered question id to the chosen option. The frontend marks every question by looking it up.                                                                                                                                      |
-| Server-side grading                         | `GradingService` is a pure function. It runs on the server when a session is submitted or its result is read. The browser never computes a score.                                                                                                                               |
-| Results summary                             | Score, total, percentage, pass or fail, status, and a per-question breakdown.                                                                                                                                                                                                   |
-
-### Time rules
-
-- A save after `expires_at` is rejected with 409.
-- A submit within **10 seconds** after `expires_at` (the grace window, `GRACE_SECONDS`) is `submitted`.
-- A later submit is accepted but stored as `submitted_late`.
-- A session never submitted becomes `expired` when next read, and is graded on whatever was saved.
-
-### Grading rules (deliberate simplifications)
-
-- **Equal marks:** every question is worth 1 point.
-- Score is the number of correct answers. An unanswered question counts as wrong.
-- Percentage is `score / total * 100`, rounded to 2 decimals for display only.
-- Pass is decided with whole numbers: `score * 100 >= passMarkPercent * totalQuestions`. No floating-point comparison, so an exact pass mark always passes.
+- NestJS with TypeScript
+- PostgreSQL on Neon, through TypeORM (1.x) with `typeorm-naming-strategies`
+- JWT access and refresh tokens, with refresh-token rotation
+- Jest for unit and end-to-end tests
 
 ---
 
-## 3. Architecture
+## 2. Prerequisites
 
-```
-backend/src
-  common/     CommonService (the one clock), error filter, health check
-  users/      users
-  auth/       login, tokens, JwtAuthGuard, RolesGuard, @Roles, @CurrentUser
-  exams/      exams (admin and student views)
-  questions/  questions (admin only), student-safe projection
-  sessions/   sessions, answers, submit, results
-  timer/      TimerService: expiry, grace window, remaining time
-  grading/    GradingService: pure scoring
-  tokens/     Issuing tokens, token rotation
-```
-
-**Dependencies run one way, with no cycles:**
-`sessions → timer, grading, exams, questions`, `questions → exams`, `timer → common`.
-Controllers hold no business rules. Time rules live only in `TimerService`, and scoring only in `GradingService`, so both are unit-tested with no database.
-
-**Data model (6 tables):** `users`, `exams`, `questions`, `exam_sessions`, `answers`, `refresh_tokens`.
-
-- `exams.is_released` controls student visibility. New exams are drafts.
-- `exams.is_locked` becomes true when the first session starts, and freezes the exam and its questions.
-- `exam_sessions` has `UNIQUE(user_id, exam_id)`: one attempt per student per exam. It also stores `question_order` (shuffled once, at start) and `total_questions`.
-- `answers` has `UNIQUE(session_id, question_id)`: saving again overwrites.
-
-**Transactions:** session start (check questions, lock exam, create session) is one transaction, so an exam is never locked without a session or the reverse. Save-answer and submit take a row lock on the session, so a late answer cannot slip in while grading, and a repeated submit returns the same result.
+- Node.js 20 or newer and npm **[VERIFY version]**
+- A PostgreSQL database. This project uses [Neon](https://neon.tech) with two branches: `main` for development and a separate `test` branch for the end-to-end tests.
 
 ---
 
-## 4. Prerequisites
-
-- Node.js 20 or newer **[VERIFY version]** and npm
-- A PostgreSQL database. This project uses [Neon](https://neon.tech) with two branches: `main` for development and a separate `test` branch for automated tests.
-
----
-
-## 5. Install and run locally
-
-### 5.1 Clone and install
+## 3. Install and run
 
 ```bash
-git clone <repo-url> iboss-cbt
-cd iboss-cbt
-
 cd backend
-npm install
-cd ../frontend
 npm install
 ```
 
-`backend/.npmrc` sets `legacy-peer-deps=true` on purpose: `typeorm-naming-strategies` declares peer support only for TypeORM 0.x, while this project uses TypeORM 1.x. It works, and the flag lets a clean clone install without extra arguments.
+`.npmrc` sets `legacy-peer-deps=true` on purpose: `typeorm-naming-strategies` declares peer support only for TypeORM 0.x, while this project uses TypeORM 1.x. It works, and the flag lets a clean clone install without extra arguments. Commit this file.
 
-### 5.2 Configure the backend
+### Environment
 
-Create `backend/.env` (it is git-ignored, and must never be committed):
+Create `backend/.env`. It is git-ignored and must never be committed.
 
 ```env
 PORT=3000
 DATABASE_URL=postgresql://<user>:<password>@<host>/<db>?sslmode=require   # Neon "main" branch
 DB_SYNC=true
-JWT_ACCESS_SECRET=<long random string>        # [VERIFY variable names]
+JWT_ACCESS_SECRET=<long random string>      # [VERIFY variable names]
 JWT_REFRESH_SECRET=<another long random string>
 ```
 
-Generate secrets with: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`
-
-`DB_SYNC=true` makes TypeORM create the tables on startup. This is an MVP trade-off: there are no migrations (see Known limitations).
-
-### 5.3 Run the backend
+Generate a secret with:
 
 ```bash
-cd backend
-npm run start:dev
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
+
+`DB_SYNC=true` makes TypeORM create the tables on startup. This is an MVP trade-off (see section 12).
+
+### Scripts
+
+| Command              | What it does                                                      |
+| -------------------- | ----------------------------------------------------------------- |
+| `npm run start:dev`  | Run with file watching                                            |
+| `npm run build`      | Compile to `dist/`                                                |
+| `npm run start:prod` | Run the compiled app (`node dist/main`)                           |
+| `npm test`           | Unit tests, no database needed                                    |
+| `npm run test:e2e`   | End-to-end tests, need the test database **[VERIFY script name]** |
 
 The API runs at `http://localhost:3000`. Check it with `GET /health`.
 
-### 5.4 Run the frontend
+### Create an admin
 
-```bash
-cd frontend
-npm run dev
-```
-
-The app runs at `http://localhost:5173` **[VERIFY port]**. The API base URL is set in `frontend/.env` as `VITE_API_URL=http://localhost:3000` **[VERIFY]**.
-
-### 5.5 Create an admin
-
-Registration always creates a **student**. To make an admin, register normally, then promote the account in the Neon SQL editor (on the branch your app uses):
+Registration always creates a **student**. To make an admin, register normally, then promote the account in the Neon SQL editor, on the branch your app uses:
 
 ```sql
-UPDATE users SET role = 'admin' WHERE email = 'you@example.com';
+UPDATE "user" SET role = 'ADMIN' WHERE email = 'you@example.com';
 ```
 
-Log in again afterwards. The role is stored in the access token, so an old token keeps the old role.
+The table is called `user` (singular), and the role values are `ADMIN` and `STUDENT`. Log in again afterwards, because the role is stored inside the access token.
 
-### 5.6 Optional: seed sample questions
+### Seed questions
 
-`backend/scripts/seed-questions.mjs` posts 10 sample questions to an exam. Create an exam as admin, then:
+Two scripts post questions through the real API, so the validation and the exam rules apply:
+
+- `scripts/seed-questions.mjs`: 10 sample questions
+- `scripts/seed-history.mjs`: 20 world history questions **[VERIFY file names]**
 
 ```bash
-cd backend
-TOKEN="<admin access token>" EXAM_ID="<exam id>" node scripts/seed-questions.mjs
+TOKEN="<admin access token>" EXAM_ID="<exam id>" node scripts/seed-history.mjs
+API_URL="http://localhost:3000" TOKEN="..." EXAM_ID="..." node scripts/seed-history.mjs   # local backend
 ```
 
-Do this before any student starts the exam, because the first session locks it.
+`API_URL` defaults to the deployed backend, so set it for a local run. Access tokens last 15 minutes. Seed before any student starts the exam, because the first session locks it. Run each script once per exam, or the questions double.
 
 ---
 
-## 6. Run the tests
+## 4. Architecture
+
+```
+src/
+  common/     CommonService (the one clock), error filter, health check
+  users/      users, GET /users/me
+  auth/       login, tokens, JwtAuthGuard, RolesGuard, @Roles, @CurrentUser
+  exams/      exams (admin and student views)
+  questions/  questions (admin only) and the student-safe projection
+  sessions/   sessions, answers, submit, results (student and admin)
+  timer/      TimerService: expiry, grace window, remaining time
+  grading/    GradingService: pure scoring
+  tokens/     issuing tokens, token rotation
+```
+
+**Dependencies run one way, with no cycles:**
+`sessions → timer, grading, exams, questions, users`, `questions → exams`, `timer → common`.
+
+**Rules about where logic lives:**
+
+- Controllers hold no business rules. They validate input, apply guards and call a service.
+- **One clock.** Every time check reads `CommonService.now()`. Tests swap in a fake clock, which is what makes the timer testable.
+- **Time rules** live only in `TimerService` (`computeExpiry`, `isExpired`, `remainingSeconds`, `classifySubmit`, with a 10 second grace window).
+- **Scoring** lives only in `GradingService`, a pure function with no database. Student results, the admin list and the admin detail all grade through one private helper in `SessionsService`, so they always show the same numbers.
+- The student's question payload is built field by field (`id`, `text`, `options`) with no object spread, so a new column can never leak the answer key by accident.
+
+---
+
+## 5. Data model
+
+Six tables. The names are not consistent (`exam_session` and `user` are singular, the rest plural), because TypeORM derived them from the entity names.
+
+| Table            | Purpose                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
+| `user`           | accounts, with `role` (`ADMIN` or `STUDENT`)                                                         |
+| `exams`          | title, duration, pass mark, `is_released`, `is_locked`                                               |
+| `questions`      | text, options, `correctIndex`, `position`, belongs to an exam                                        |
+| `exam_session`   | one attempt: status, `started_at`, `expires_at`, `submitted_at`, `question_order`, `total_questions` |
+| `answers`        | one saved answer per question per session                                                            |
+| `refresh_tokens` | issued refresh tokens, for rotation and logout                                                       |
+
+Key constraints:
+
+- `exams.is_released` controls student visibility. New exams are drafts.
+- `exams.is_locked` becomes true when the first session starts, and freezes the exam and its questions.
+- `exam_session` has `UNIQUE(user_id, exam_id)`: one attempt per student per exam.
+- `question_order` is shuffled once, at session start, so every student gets their own order and a reload keeps it.
+- `answers` has `UNIQUE(session_id, question_id)`: saving again overwrites.
+
+Session status (`exam_session_status_enum`): `IN_PROGRESS`, `SUBMITTED`, `EXPIRED`, `ABANDONED`. `ABANDONED` is defined but never set.
+
+---
+
+## 6. How the required behaviours work
+
+| Requirement                          | How it is done                                                                                                                                    |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Answers never reach the student      | Student responses use field-by-field DTOs. `correctIndex` appears only in a result, after the session is closed.                                  |
+| Server-side timer                    | `expires_at` is set once at start and never changes. Every check compares against the server clock.                                               |
+| Survives refresh and connection loss | Everything is in PostgreSQL. `GET /sessions/:id` rebuilds the screen. Starting again returns the existing session with its original `expires_at`. |
+| Grading                              | `GradingService.grade(questions, selectedAnswers, passMarkPercent)`, run on the server when a session is submitted or its result is read.         |
+
+### Time rules
+
+- A save after `expires_at` is rejected with **409**.
+- A submit within **10 seconds** after `expires_at` (the grace window) is stored as `SUBMITTED`.
+- A later submit is accepted, stored as `EXPIRED`, and graded on whatever was saved.
+- A session never submitted is closed as `EXPIRED` the next time anyone reads it (lazy expiry, no background job).
+
+### Grading rules (deliberate simplifications)
+
+- Every question is worth 1 point. An unanswered question counts as wrong.
+- Percentage is `score / total * 100`, rounded to 2 decimals for display only.
+- Pass is decided with whole numbers: `score * 100 >= passMarkPercent * totalQuestions`. No floating-point comparison, so an exact pass mark always passes.
+
+### Transactions and concurrency
+
+- **Start** (check the questions, lock the exam, create the session) is one transaction, so an exam is never locked without a session or the reverse. Two simultaneous starts hit the unique constraint, and the loser returns the winner's session.
+- **Save answer** and **submit** take a row lock (`pessimistic_write`) on the session, so a late answer cannot slip in while grading, and a repeated submit returns the same result.
+- Saving uses an upsert, so repeating a save is safe.
+
+---
+
+## 7. API
+
+### Auth
+
+| Method and path       | Who    | Notes                                                               |
+| --------------------- | ------ | ------------------------------------------------------------------- |
+| `POST /auth/register` | public | body `name`, `email`, `password`. Always creates a student.         |
+| `POST /auth/login`    | public | returns `access_token`, `refresh_token`, `token_type`, `expires_in` |
+| `POST /auth/refresh`  | public | rotates the refresh token. The old one stops working.               |
+| `POST /auth/logout`   | public | revokes the refresh token                                           |
+| `GET /users/me`       | any    | `id`, `name`, `email`, `role` **[VERIFY]**                          |
+
+Tokens: the access token lives 15 minutes (`expires_in: 900`) and carries `sub`, `role`, `iat` and `exp`. The refresh token lives 7 days and carries a `jti`. **[VERIFY lifetimes]** Validation: the email must be valid and the password must contain a number.
+
+### Student
+
+| Method and path                         | Notes                                                                                      |
+| --------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `GET /exams`                            | released exams only                                                                        |
+| `POST /exams/:id/sessions`              | start, or resume the existing attempt. 404 if unreleased, 400 if the exam has no questions |
+| `GET /sessions`                         | the student's own sessions (`sessionId`, `examId`, `status`) **[VERIFY built]**            |
+| `GET /sessions/:id`                     | reload: questions in order, saved answers, time left                                       |
+| `PUT /sessions/:id/answers/:questionId` | body `{ "selectedIndex": number }` (0-based)                                               |
+| `POST /sessions/:id/submit`             | submit. A repeat submit returns the same result.                                           |
+| `GET /sessions/:id/result`              | score and breakdown. 409 while the session is in progress.                                 |
+
+Someone else's session returns **404**, not 403, so session ids cannot be probed.
+
+### Admin
+
+| Method and path                                                 | Notes                                                                                                                                               |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /exams`, `GET /exams/admin`, `GET /exams/:id/admin`       | create, list all, details                                                                                                                           |
+| `PATCH /exams/:id`, `DELETE /exams/:id`                         | edit, delete. Edits return 409 once the exam is locked.                                                                                             |
+| `PATCH /exams/:id/release`                                      | make visible to students. No body, no undo.                                                                                                         |
+| `POST /exams/:examId/questions`, `GET /exams/:examId/questions` | add, list with correct answers. Body: `text`, `options`, `correctIndex`, `position`.                                                                |
+| `PATCH /questions/:id`, `DELETE /questions/:id`                 | edit, delete (409 once the exam is locked)                                                                                                          |
+| `GET /exams/:examId/results`                                    | every student's session for the exam, with name, email and score. The score is `null` while a session is in progress. **[VERIFY tested]**           |
+| `GET /exams/:examId/results/:sessionId`                         | one student's full result with question text and options. 404 if the session belongs to another exam, 409 if still in progress. **[VERIFY tested]** |
+
+The admin results routes list user fields one by one (`id`, `name`, `email`), so the password hash cannot leak. They fetch users, questions and answers in a fixed number of queries, not one per student.
+
+### Status codes
+
+| Code | When                                                                                        |
+| ---- | ------------------------------------------------------------------------------------------- |
+| 400  | bad body (validation), bad UUID, `selectedIndex` outside the options, exam has no questions |
+| 401  | no token, or an invalid or expired one                                                      |
+| 403  | valid token, wrong role                                                                     |
+| 404  | not found, someone else's session, unknown question, unreleased exam                        |
+| 409  | time is up, session already closed, result requested before submit, edit of a locked exam   |
+
+---
+
+## 8. Security decisions
+
+- The answer key is never in a student response before the result.
+- Admin routes are protected by a role guard at controller level, so routes added later are covered automatically.
+- Students can only read and write their own sessions: every lookup uses the session id and the user id together.
+- All id parameters are validated as UUIDs. Request bodies are validated, and unknown fields are stripped.
+- Passwords are stored hashed **[VERIFY: algorithm]**. Responses list user fields explicitly and never return the user entity.
+- Refresh tokens are rotated on every use and revoked on logout.
+- Secrets live in `.env` (local) and in the Render dashboard (deployed), never in the repo.
+- The clock is the server's only. Nothing the browser sends can change a deadline.
+
+---
+
+## 9. Tests
 
 ```bash
-cd backend
 npm test            # unit tests, no database needed
 npm run test:e2e    # end-to-end tests, need the test database  [VERIFY script name]
 ```
 
-**End-to-end tests run against the separate Neon `test` branch.** Point `DATABASE_URL` at the test branch for the test run, for example through `backend/.env.test` **[VERIFY how the project does this]**. Never run them against your development data.
+**End-to-end tests run against the separate Neon `test` branch.** Point `DATABASE_URL` at it for the test run, for example through `.env.test` **[VERIFY how the project does this]**. They create users and exams, so never run them against your development data.
 
-### What is covered
+| Required test                                | File                                                         | What it proves                                                                                                                       |
+| -------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 1. Answers stripped from the student payload | `test/student-payload.e2e-spec.ts` **[TODO: until passing]** | No correctness data in the exam list, start, reload or save responses. A control check shows `correctIndex` does appear in a result. |
+| 2. Accurate grading                          | `src/grading/grading.service.spec.ts`                        | All correct, none correct, unanswered, exact pass mark, one point under, the 57 of 100 float case, rounding                          |
+| 3. Late submission rejected or flagged       | `src/timer/timer.service.spec.ts` plus **[TODO e2e]**        | On time, edge of the grace window, one second past is classified late, save after expiry is rejected                                 |
+| 4. Invalid input                             | `test/invalid-input.e2e-spec.ts` **[TODO: until passing]**   | Unknown question, `selectedIndex` out of range, wrong type, already-submitted session, bad UUID, another student's session           |
 
-| Required test                                | File                                                  | What it proves                                                                                          |
-| -------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| 1. Answers stripped from the student payload | **[TODO]**                                            | No `correctIndex` anywhere in the start and reload responses                                            |
-| 2. Accurate grading                          | `src/grading/grading.service.spec.ts`                 | All correct, none correct, unanswered, exact pass mark, one point under, 57 of 100 float case, rounding |
-| 3. Late submission rejected or flagged       | `src/timer/timer.service.spec.ts` plus **[TODO e2e]** | On time, edge of the grace window, one second past is `submitted_late`, save after expiry is rejected   |
-| 4. Invalid input                             | **[TODO]**                                            | Unknown question, out-of-range `selectedIndex`, already-submitted session, bad UUID                     |
-
-Other tests: the clock and its test double (`src/common`), the shuffle (`src/sessions/shuffle.util.spec.ts`), and `test/authorization.e2e-spec.ts`, which calls every admin route with no token (expects 401) and with a student token (expects 403), and checks that an admin gets through.
+Other tests: the clock and its test double (`src/common`), the shuffle (`src/sessions/shuffle.util.spec.ts`), and `test/authorization.e2e-spec.ts`, which calls every admin route with no token (expects 401) and with a student token (expects 403), and checks that an admin gets through. **[TODO: add the two admin results routes]** The shared setup (building the app, creating an admin and a student, creating a released exam) lives in `test/helpers.ts`.
 
 ---
 
-## 7. API summary
+## 10. Deployment
 
-| Method and path                                                       | Who     | Purpose                                                   |
-| --------------------------------------------------------------------- | ------- | --------------------------------------------------------- |
-| `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout` | public  | account and tokens                                        |
-| `GET /exams`                                                          | student | released exams only                                       |
-| `POST /exams/:id/sessions`                                            | student | start, or resume the existing attempt (404 if unreleased) |
-| `GET /sessions/:id`                                                   | student | reload: questions in order, saved answers, time left      |
-| `PUT /sessions/:id/answers/:questionId`                               | student | save or change an answer                                  |
-| `POST /sessions/:id/submit`                                           | student | submit (repeat submit returns the same result)            |
-| `GET /sessions/:id/result`                                            | student | score and breakdown, after submit or expiry               |
-| `POST /exams`, `GET /exams/admin`, `GET /exams/:id/admin`             | admin   | create, list all, details                                 |
-| `PATCH /exams/:id`, `PATCH /exams/:id/release`, `DELETE /exams/:id`   | admin   | edit, release, delete (draft only)                        |
-| `POST /exams/:examId/questions`, `GET /exams/:examId/questions`       | admin   | add, list with correct answers                            |
-| `PATCH /questions/:id`, `DELETE /questions/:id`                       | admin   | edit, delete (409 once the exam is locked)                |
-| `GET /exams/:id/results`                                              | admin   | every student's result **[TODO: confirm built]**          |
+Hosted on Render as a web service, with Neon as the database.
 
-Someone else's session returns **404**, not 403, so session ids cannot be probed.
+| Setting        | Value                                                     |
+| -------------- | --------------------------------------------------------- |
+| Root directory | `backend`                                                 |
+| Build command  | `npm ci && npm run build` **[VERIFY exact command]**      |
+| Start command  | `npm run start:prod` **[VERIFY]**                         |
+| Environment    | the variables from section 3, set in the Render dashboard |
+
+- `main.ts` must listen on `process.env.PORT` and on all interfaces **[VERIFY]**.
+- The Neon connection string needs `sslmode=require`.
+- The deployed database is separate from your local one. Seed it separately.
+- Pushing to `main` redeploys automatically.
+- The free plan sleeps when idle. The frontend's Vercel rewrite forwards `/api` to this service.
 
 ---
 
-## 8. Usage walk-through
+## 11. Design decisions worth knowing
 
-1. Register an account, promote it to admin (5.5), and log in.
-2. Create an exam, add questions, and release it.
-3. Register a second account (a student) and log in.
-4. The student opens the released exam and starts it. The countdown begins.
-5. Answer some questions. Reload the page: the answers, the navigator state and the remaining time are restored.
-6. Submit, or wait for 00:00. The result page shows the score, percentage, pass or fail, and the breakdown.
-
-### Screenshots **[TODO: add after the frontend is built]**
-
-```
-docs/screenshots/admin-create-exam.png
-docs/screenshots/student-exam-navigator.png
-docs/screenshots/result-summary.png
-```
+- **Lazy expiry instead of a background job.** A scheduler would add a moving part for a label change. Deadlines are always checked against the clock, so grading is unaffected.
+- **Grading as a pure function.** It takes data in and returns a result, so it is unit-tested with no database, and every route that shows a score uses it.
+- **Resume instead of "already started" errors.** Starting an exam twice returns the existing session, so a refresh, a dropped connection or a second tab all recover safely.
+- **404 for someone else's session**, so session ids cannot be probed.
+- **One attempt per student per exam**, enforced by a database constraint, not only by code.
 
 ---
 
-## 9. Security decisions
-
-- The answer key is never in any student response. Student question objects are built field by field.
-- Admin routes are protected by a role guard at controller level, so routes added later are covered automatically. A test calls every admin route as a student and without a token.
-- Students can only read and write their own sessions: every lookup uses session id and user id together.
-- All id parameters are validated as UUIDs and return a clean 400 for bad input. Request bodies are validated, and unknown fields are stripped.
-- Secrets live in `.env`, which is git-ignored. Only the variable names are documented here.
-- The clock is the server's only. Nothing the browser sends can change the deadline.
-
----
-
-## 10. Known limitations and trade-offs
+## 12. Known limitations
 
 - **`DB_SYNC=true`, no migrations.** Fine for an MVP and a take-home. A production system needs migrations.
-- **Lazy expiry, no background job.** A session left open is marked `expired` when next read, not exactly at 00:00. Deadlines are always checked against the clock, so grading is unaffected. Only the status label is late.
-- **Admin edits are not row-locked.** An admin edit checks `is_locked` without a row lock, so an edit at the exact moment a session starts can race it. The window is milliseconds.
+- **Lazy expiry.** A session left open is marked `EXPIRED` when next read, not exactly at 00:00. Only the status label is late.
+- **A late submit is stored as `EXPIRED`.** There is no separate "submitted late" status. The classification is made by `TimerService`, and the service maps it to `EXPIRED`.
+- **`ABANDONED` is defined in the status enum but never set.** It is a leftover from an earlier design.
+- **Admin edits are not row-locked.** An edit checks `is_locked` without a row lock, so an edit at the exact moment a session starts can race it. The window is milliseconds.
 - **Equal marks only.** Every question counts 1 point.
 - **Options are not shuffled**, only the question order.
-- **Access token role.** The role is read from the token, so a demoted admin keeps access until the token expires (short-lived access token **[VERIFY lifetime]**).
-- **Token storage in the browser:** **[TODO: state the decision, localStorage or cookie, and the reason]**.
+- **Mixed table names** (`exam_session` and `user` singular, the others plural).
+- **Release is one-way.** There is no un-release endpoint **[VERIFY]**.
+- **Role in the token.** A demoted admin keeps access until the access token expires (15 minutes).
 - No pagination on list endpoints.
 
 ---
 
-## 11. Project documents
+## 13. Troubleshooting
 
-- `project_plan.md`: scope, decisions, schedule and real hours
-- `AI_USAGE.md`: AI tools used, and a real example of AI error that I caught
+| Symptom                                                                | Likely cause                                                                                                  |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Nest fails at startup: "can't resolve dependencies of SessionsService" | `UsersModule` does not export `UsersService`, or `SessionsModule` does not import it                          |
+| A route returns 404 that should exist                                  | The controller is missing from its module's `controllers` list, or the route path doubles a controller prefix |
+| `relation "exam_sessions" does not exist`                              | The table is `exam_session` (singular). Check the real names with `information_schema.tables`.                |
+| `npm install` fails with a peer dependency error                       | `.npmrc` with `legacy-peer-deps=true` is missing                                                              |
+| Database connection errors on Render                                   | `DATABASE_URL` is missing from the dashboard, or lacks `sslmode=require`                                      |
+| First request takes about a minute                                     | The free service was asleep                                                                                   |
