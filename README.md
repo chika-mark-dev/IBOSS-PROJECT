@@ -306,12 +306,9 @@ Someone else's session returns **404**, not 403, so session ids cannot be probed
 ### Screenshots **[TODO: add after the frontend is final]**
 
 ```
-docs/screenshots/admin-dashboard.png
-docs/screenshots/admin-manage-exam.png
-docs/screenshots/student-dashboard.png
-docs/screenshots/student-exam-navigator.png
-docs/screenshots/result-summary.png
+
 ```
+![alt text](<Screenshot 2026-11-30 152809.png>) ![alt text](<Screenshot 2026-11-30 152355.png>) ![alt text](<Screenshot 2026-11-30 152438.png>) ![alt text](<Screenshot 2026-11-30 152514.png>) ![alt text](<Screenshot 2026-11-30 152558.png>)
 
 ---
 
