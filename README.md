@@ -309,6 +309,8 @@ Someone else's session returns **404**, not 403, so session ids cannot be probed
 
 ```
 ![alt text](<Screenshot 2026-11-30 152809.png>) ![alt text](<Screenshot 2026-11-30 152355.png>) ![alt text](<Screenshot 2026-11-30 152438.png>) ![alt text](<Screenshot 2026-11-30 152514.png>) ![alt text](<Screenshot 2026-11-30 152558.png>)
+![alt text](<Screenshot 2026-11-30 153522.png>) ![alt text](<Screenshot 2026-11-30 153458.png>)
+![alt text](<Screenshot 2026-11-30 153608.png>)
 
 ---
 
