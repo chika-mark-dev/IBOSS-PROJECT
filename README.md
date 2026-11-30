@@ -164,10 +164,10 @@ Create `backend/.env` (it is git-ignored, and must never be committed):
 
 ```env
 PORT=3000
-DATABASE_URL=postgresql://<user>:<password>@<host>/<db>?sslmode=require   # Neon "main" branch
+DATABASE_URL=postgresql://<user>:<password>@<host>/<db>?sslmode=require
 DB_SYNC=true
-JWT_ACCESS_SECRET=<long random string>        # [VERIFY variable names]
-JWT_REFRESH_SECRET=<another long random string>
+JWT_ACCESS_SECRET=long random string
+JWT_REFRESH_SECRET=another long random string
 ```
 
 Generate secrets with: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`
