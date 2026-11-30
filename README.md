@@ -181,8 +181,6 @@ cd backend
 npm run start:dev
 ```
 
-The API runs at `http://localhost:3000`. Check it with `GET /health`.
-
 ### 6.4 Run the frontend
 
 ```bash
