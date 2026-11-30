@@ -1,6 +1,5 @@
 import type { QuestionInput } from '../api/types';
 
-// correctIndex is the 0-based position in the options array (A = 0, B = 1, C = 2, D = 3).
 export function buildQuestionInput(
   text: string,
   options: string[],
