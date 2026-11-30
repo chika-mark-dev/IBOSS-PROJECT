@@ -303,14 +303,9 @@ Someone else's session returns **404**, not 403, so session ids cannot be probed
 8. Back on the dashboard, the exam now shows **View result**.
 9. Use **Log out** in the sidebar.
 
-### Screenshots **[TODO: add after the frontend is final]**
-
-```
-
-```
+### Screenshots 
 ![alt text](<Screenshot 2026-11-30 152809.png>) ![alt text](<Screenshot 2026-11-30 152355.png>) ![alt text](<Screenshot 2026-11-30 152438.png>) ![alt text](<Screenshot 2026-11-30 152514.png>) ![alt text](<Screenshot 2026-11-30 152558.png>)
 ![alt text](<Screenshot 2026-11-30 153522.png>) ![alt text](<Screenshot 2026-11-30 153458.png>)
-![alt text](<Screenshot 2026-11-30 153608.png>)
 
 ---
 
