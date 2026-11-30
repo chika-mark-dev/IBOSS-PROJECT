@@ -225,12 +225,34 @@ API_URL="http://localhost:3000" TOKEN="<admin access token>" EXAM_ID="<exam id>"
 ## 7. Run the tests
 
 ```bash
+# Backend (unit tests, no database needed)
 cd backend
-npm test            # unit tests, no database needed
-npm run test:e2e    # end-to-end tests, need the test database  [VERIFY script name]
+npm install
+npm test
+
+# Frontend
+cd ../frontend
+npm install
+npm test
 ```
 
-**End-to-end tests run against the separate Neon `test` branch.** Point `DATABASE_URL` at the test branch for the test run, for example through `backend/.env.test` **[VERIFY how the project does this]**. Never run them against your development data.
+**What the backend tests cover**
+
+| Scenario from the brief                                                  | Where it is tested                                                 |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Correct answers stripped from the student payload                        | `questions/questions.service.spec.ts`                              |
+| Server-side grading                                                      | `grading/grading.service.spec.ts`                                  |
+| Late submit after the timer (stored as `EXPIRED`)                        | `timer/timer.service.spec.ts`, `sessions/sessions.service.spec.ts` |
+| Invalid input (missing session, closed session, question not in session) | `sessions/sessions.service.spec.ts`                                |
+
+The server clock is injected (`CommonService`) and replaced by a `FakeClock` in tests, so timer tests are deterministic.
+
+**Frontend:** `buildQuestionInput` is tested (option C sends `correctIndex` 2; blank options and a missing answer are rejected).
+
+**Known limitations**
+
+- There are no database end-to-end tests. Services are tested with a faked database layer, so SQL and transaction behaviour is verified manually against the live app.
+- `typeorm` and `@nestjs/typeorm` are mocked inside the session and question specs. TypeORM 1.x is ESM-only and Jest runs CommonJS here.
 
 ### What is covered
 
